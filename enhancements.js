@@ -10,7 +10,7 @@
     event.preventDefault();
     const button = form.querySelector('button'); const status = document.getElementById('formStatus');
     button.disabled = true; status.textContent = 'Sending your enquiry…';
-    try { const response = await fetch('/api/enquiries', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(Object.fromEntries(new FormData(form))) }); if (!response.ok) throw new Error(); form.reset(); status.textContent = 'Thank you — we’ll be in touch shortly.'; } catch { status.textContent = 'Please try again or email stay@mangalamresort.com.'; } finally { button.disabled = false; }
+    try { const response = await fetch('/api/enquiries', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(Object.fromEntries(new FormData(form))) }); if (!response.ok) throw new Error(); form.reset(); status.textContent = 'Thank you — we’ll be in touch shortly on 97710 09107.'; } catch { status.textContent = 'Please try again or WhatsApp us on 97710 09107.'; } finally { button.disabled = false; }
   });
   const observer = new IntersectionObserver(entries => entries.forEach(entry => { if (entry.isIntersecting) { entry.target.classList.add('visible'); observer.unobserve(entry.target); } }), {threshold:.12});
   document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
