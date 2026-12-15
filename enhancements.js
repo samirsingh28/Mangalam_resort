@@ -17,7 +17,7 @@
   const footer=document.querySelector('.site-footer');if(footer){footer.querySelector('.kicker')?.replaceChildren('Mangalam Resort');const p=footer.querySelector('p:not(.kicker)');if(p)p.innerHTML='A destination where royal inspiration meets memorable experiences.<br>Bhagalpur, Bihar, India.<br><a href="tel:+919771009107">+91 97710 09107</a>';}
   addEventListener('load',()=>setTimeout(()=>document.getElementById('preloader')?.classList.add('done'),reduce?0:700));
   addEventListener('scroll',()=>nav?.classList.toggle('scrolled',scrollY>45),{passive:true});
-  const setMenu=(open)=>{links?.classList.toggle('open',open);toggle?.classList.toggle('is-open',open);toggle?.setAttribute('aria-expanded',String(open));toggle?.setAttribute('aria-label',open?'Close menu':'Open menu');};
+  const setMenu=(open)=>{links?.classList.toggle('open',open);toggle?.classList.toggle('is-open',open);toggle?.setAttribute('aria-expanded',String(open));toggle?.setAttribute('aria-label',open?'Close menu':'Open menu');if(innerWidth<=800)document.body.style.overflow=open?'hidden':'';};
   toggle?.addEventListener('click',()=>setMenu(!links.classList.contains('open')));
   links?.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>setMenu(false)));
   const observer=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');observer.unobserve(e.target)}}),{threshold:.1});document.querySelectorAll('.manifesto,.heritage-strip,.celebrations,.pool-story,.journal,.quote,.reserve,.contact').forEach(e=>observer.observe(e));
