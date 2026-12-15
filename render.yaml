@@ -2,6 +2,7 @@ services:
   - type: web
     name: mangalam-resort
     runtime: python
+    plan: free
     buildCommand: ""
     startCommand: "python server.py"
     envVars:
