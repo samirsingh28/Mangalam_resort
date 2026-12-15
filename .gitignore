@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+data/enquiries.json
+assets/resort-tour.mp4

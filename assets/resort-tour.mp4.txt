@@ -1,0 +1,1 @@
+Replace this file with your video at assets/resort-tour.mp4. The homepage video section is already wired for autoplay, mute, loop and inline playback.
