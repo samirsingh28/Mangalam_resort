@@ -23,6 +23,8 @@
   <footer class="site-footer"><img src="assets/mangalam-logo.png" alt="Mangalam Hotels and Resorts"><div><p class="kicker">Mangalam Hotels &amp; Resorts</p><p>Sarmaspur, Bhagalpur<br><a href="tel:+919771009107">+91 97710 09107</a></p></div><div class="footer-nav"><a href="#home">Top ↑</a><a href="#gallery">Journal</a><a href="https://share.google/BIPYcM59IVDc6fEqN" target="_blank" rel="noopener">Location</a></div><small>© 2026 Mangalam Resort</small></footer>
   <a class="floating-whatsapp" href="https://wa.me/919771009107?text=Hello%20Mangalam%20Resort%2C%20I%20would%20like%20to%20enquire." target="_blank" rel="noopener" aria-label="WhatsApp Mangalam Resort">WA</a>
   <div id="lightbox" class="lightbox" role="dialog" aria-modal="true"><button id="lightboxClose" aria-label="Close">×</button><img id="lightboxImage" alt=""></div>
-  <script src="enhancements.js"></script>
+  <script src="enhancements.js"></script><script>
+  (()=>{const form=document.getElementById('enquiryForm');if(!form)return;form.addEventListener('submit',async e=>{e.preventDefault();e.stopImmediatePropagation();const d=Object.fromEntries(new FormData(form)),text=`Hello Mangalam Resort, I would like to make an enquiry.\n\nName: ${d.name}\nEmail: ${d.email}\nArrival: ${d.arrival||'Not specified'}\nGuests: ${d.guests||'Not specified'}\nMessage: ${d.message||'Not specified'}`;try{await fetch('/api/enquiries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})}finally{window.location.href='https://wa.me/919771009107?text='+encodeURIComponent(text)}},{capture:true})})();
+  </script>
 </body>
 </html>
