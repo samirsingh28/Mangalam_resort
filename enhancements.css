@@ -9,6 +9,7 @@
 @media(max-width:800px){.mosaic{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:170px}.mosaic:after{min-height:170px}}
 .site-nav .menu-toggle{position:relative;z-index:30;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.site-nav nav{z-index:20}.site-nav.scrolled .menu-toggle{color:var(--green)}
 .site-nav nav.open{overflow-y:auto;overscroll-behavior:contain}
+@media(max-width:800px){.site-nav nav,.site-nav.scrolled nav{background:var(--forest);color:var(--ivory);clip-path:none;opacity:0;visibility:hidden;transform:translateY(-14px);transition:opacity .45s ease,visibility .45s ease,transform .55s cubic-bezier(.22,1,.36,1)}.site-nav nav.open,.site-nav.scrolled nav.open{opacity:1;visibility:visible;transform:none}.site-nav nav a,.site-nav.scrolled nav a{color:var(--ivory)}}
 .pool-title{position:absolute;z-index:2;left:30px;top:30px;margin:0;color:#fff;font:400 clamp(42px,6vw,84px)/.95 var(--serif);letter-spacing:-.055em;text-shadow:0 4px 24px #071a1288}.pool-title:after{content:'';display:block;width:42px;height:1px;background:var(--gold);margin-top:18px}
 @media(max-width:800px){.pool-title{left:22px;top:24px;font-size:48px}}
 .manifesto,.heritage-strip,.celebrations,.pool-story,.journal,.quote,.reserve,.contact{opacity:0;transform:translateY(28px);transition:opacity .9s ease,transform .9s ease}.manifesto.in,.heritage-strip.in,.celebrations.in,.pool-story.in,.journal.in,.quote.in,.reserve.in,.contact.in{opacity:1;transform:none}
