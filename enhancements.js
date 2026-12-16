@@ -9,6 +9,7 @@
     reserve:['Your story starts here','Come for the Experience.<br><i>Stay for the Memories.</i>','Your moments deserve a beautiful setting.'],
     contact:['Plan your visit','Your moments<br><i>deserve more.</i>','Make your next visit, gathering or celebration special with Mangalam Resort, Bhagalpur.']
   };
+  document.querySelectorAll('img[src*="floral-aisle.jpg"]').forEach(img=>{img.src='assets/gallery/resort-entrance.jpg';img.alt='Illuminated Mangalam Resort entrance';});
   const applyCopy=(selector,values)=>{const section=document.querySelector(selector);if(!section)return;const kicker=section.querySelector('.kicker');const heading=section.querySelector('h2');const body=section.querySelector('.body-copy,.reserve-copy>p:not(.kicker)');if(kicker)kicker.textContent=values[0];if(heading)heading.innerHTML=values[1];if(body)body.textContent=values[2];};
   applyCopy('.manifesto',copy.manifesto);applyCopy('.celebrations',copy.celebrations);applyCopy('.pool-story',copy.pool);applyCopy('.journal',copy.gallery);applyCopy('.reserve',copy.reserve);applyCopy('.contact',copy.contact);
   document.querySelector('.heritage-strip .kicker')?.replaceChildren('The Mangalam experience');document.querySelector('.heritage-strip h2')?.replaceChildren('More than just a destination.');
