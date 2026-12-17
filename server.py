@@ -36,6 +36,13 @@ class Handler(SimpleHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"{}")
             if not body.get("name") or not body.get("email"):
                 return self.send_json(400, {"error": "Name and email are required."})
+            guests = body.get("guests", "")
+            if guests != "":
+                try:
+                    if int(guests) < 1 or int(guests) > 2500 or str(guests).strip() != str(int(guests)):
+                        return self.send_json(400, {"error": "Our resort has a maximum guest occupancy of 2,500 guests. Please enter a number within this limit."})
+                except (TypeError, ValueError):
+                    return self.send_json(400, {"error": "Our resort has a maximum guest occupancy of 2,500 guests. Please enter a number within this limit."})
             enquiry = {"id": str(uuid.uuid4()), "receivedAt": datetime.now(timezone.utc).isoformat(), "name": str(body["name"])[:120], "email": str(body["email"])[:180], "arrival": str(body.get("arrival", ""))[:20], "guests": str(body.get("guests", ""))[:3], "message": str(body.get("message", ""))[:2000]}
             with open(DATA, encoding="utf-8") as file:
                 enquiries = json.load(file)
