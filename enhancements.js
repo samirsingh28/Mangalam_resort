@@ -1,6 +1,7 @@
 (() => {
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const nav=document.getElementById('siteNav'), links=document.getElementById('navLinks'), toggle=document.getElementById('menuToggle');
+  document.querySelectorAll('a[href="https://share.google/BIPYcM59IVDc6fEqN"]').forEach(a=>{a.href='https://maps.app.goo.gl/a9FcCDPdV7nKKCFn7?g_st=ic';});
   const copy={
     manifesto:['Welcome to Mangalam','A Little Royalty,<br>Right Here in Bhagalpur.','Step into an experience inspired by the timeless charm of Rajasthan. Mangalam Resort brings together royal aesthetics, warm hospitality and an inviting atmosphere, creating a setting for beautiful escapes, cherished gatherings and unforgettable celebrations. Whether you are planning a special occasion or simply looking for a change of scenery, discover a place where every visit becomes a memory.'],
     celebrations:['Celebrations at Mangalam','Every Celebration<br>Deserves a <i>Beautiful Beginning.</i>','From wedding festivities and grand receptions to intimate family gatherings, birthdays and corporate celebrations, discover a venue for bringing people together. Create the moments. Celebrate the memories. Let Mangalam be part of your story.'],
