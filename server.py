@@ -6,10 +6,13 @@ from urllib.parse import urlparse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data", "enquiries.json")
+BOOKINGS = os.path.join(ROOT, "data", "bookings.json")
 ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "").strip()
 os.makedirs(os.path.dirname(DATA), exist_ok=True)
 if not os.path.exists(DATA):
     open(DATA, "w", encoding="utf-8").write("[]")
+if not os.path.exists(BOOKINGS):
+    open(BOOKINGS, "w", encoding="utf-8").write("[]")
 
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -40,6 +43,14 @@ class Handler(SimpleHTTPRequestHandler):
         with open(DATA, "w", encoding="utf-8") as file:
             json.dump(enquiries, file, indent=2)
 
+    def load_bookings(self):
+        with open(BOOKINGS, encoding="utf-8") as file:
+            return json.load(file)
+
+    def save_bookings(self, bookings):
+        with open(BOOKINGS, "w", encoding="utf-8") as file:
+            json.dump(bookings, file, indent=2)
+
     def do_GET(self):
         parsed = urlparse(self.path)
         if parsed.path == "/api/health":
@@ -48,10 +59,32 @@ class Handler(SimpleHTTPRequestHandler):
             if not self.admin_authorized():
                 return self.send_json(401, {"error": "Admin authentication required."})
             return self.send_json(200, {"enquiries": self.load_enquiries()})
+        if parsed.path == "/api/admin/bookings":
+            if not self.admin_authorized():
+                return self.send_json(401, {"error": "Admin authentication required."})
+            return self.send_json(200, {"bookings": self.load_bookings()})
         return super().do_GET()
 
     def do_POST(self):
-        if urlparse(self.path).path != "/api/enquiries":
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/admin/bookings":
+            if not self.admin_authorized():
+                return self.send_json(401, {"error": "Admin authentication required."})
+            try:
+                body = self.read_json()
+                if not body.get("name") or not body.get("date") or not body.get("type"):
+                    return self.send_json(400, {"error": "Name, booking type and date are required."})
+                guests = int(body.get("guests", 1))
+                if guests < 1 or guests > 2500:
+                    return self.send_json(400, {"error": "Guest count must be between 1 and 2,500."})
+                booking = {"id": str(uuid.uuid4()), "createdAt": datetime.now(timezone.utc).isoformat(), "name": str(body["name"])[:120], "phone": str(body.get("phone", ""))[:30], "type": str(body["type"])[:30], "date": str(body["date"])[:20], "guests": guests, "amount": str(body.get("amount", ""))[:20], "advance": str(body.get("advance", ""))[:20], "status": "tentative", "notes": str(body.get("notes", ""))[:1000]}
+                bookings = self.load_bookings()
+                bookings.append(booking)
+                self.save_bookings(bookings)
+                return self.send_json(201, {"ok": True, "booking": booking})
+            except (ValueError, json.JSONDecodeError):
+                return self.send_json(400, {"error": "Invalid booking request."})
+        if parsed.path != "/api/enquiries":
             return self.send_json(404, {"error": "Not found"})
         try:
             body = self.read_json()
@@ -74,6 +107,24 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_PATCH(self):
         parsed = urlparse(self.path)
+        if parsed.path.startswith("/api/admin/bookings/"):
+            if not self.admin_authorized():
+                return self.send_json(401, {"error": "Admin authentication required."})
+            try:
+                booking_id = parsed.path.rsplit("/", 1)[-1]
+                body = self.read_json()
+                allowed = {"tentative", "confirmed", "checked-in", "completed", "cancelled"}
+                bookings = self.load_bookings()
+                for booking in bookings:
+                    if booking.get("id") == booking_id:
+                        if body.get("status") not in allowed:
+                            return self.send_json(400, {"error": "Invalid booking status."})
+                        booking["status"] = body["status"]
+                        self.save_bookings(bookings)
+                        return self.send_json(200, {"ok": True, "booking": booking})
+                return self.send_json(404, {"error": "Booking not found."})
+            except (ValueError, json.JSONDecodeError):
+                return self.send_json(400, {"error": "Invalid booking update."})
         if not parsed.path.startswith("/api/admin/enquiries/"):
             return self.send_json(404, {"error": "Not found"})
         if not self.admin_authorized():
