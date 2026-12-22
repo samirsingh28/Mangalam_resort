@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Mangalam Resort · Admin</title>
+  <style>
+    :root{--forest:#142b23;--ivory:#f4efe4;--gold:#b48b4a;--ink:#1c2922;--muted:#74776c}*{box-sizing:border-box}body{margin:0;background:var(--ivory);color:var(--ink);font:14px Arial,sans-serif}.admin-head{background:var(--forest);color:#fff;padding:26px 6%;display:flex;justify-content:space-between;align-items:center}.admin-head h1{font:400 30px Georgia,serif;margin:0}.admin-wrap{max-width:1200px;margin:42px auto;padding:0 22px}.toolbar{display:flex;gap:12px;align-items:center;margin-bottom:24px}.toolbar input,.toolbar select,.toolbar button{padding:12px;border:1px solid #cdbd9f;background:#fff;font:inherit}.toolbar input{flex:1}.toolbar button{background:var(--gold);color:#fff;border-color:var(--gold);cursor:pointer}.status{color:var(--muted);margin:10px 0}.table-wrap{overflow:auto;background:#fff;border:1px solid #dfd4c2}table{width:100%;border-collapse:collapse;min-width:800px}th,td{text-align:left;padding:14px;border-bottom:1px solid #eee4d5;vertical-align:top}th{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}td small{color:var(--muted)}.empty{padding:42px;text-align:center;color:var(--muted)}
+  </style>
+</head>
+<body>
+  <header class="admin-head"><h1>Mangalam Resort · Enquiries</h1><span>Free admin workspace</span></header>
+  <main class="admin-wrap"><div class="toolbar"><input id="token" type="password" placeholder="Enter ADMIN_TOKEN"><button id="load">Load enquiries</button><select id="filter"><option value="all">All statuses</option><option>new</option><option>contacted</option><option>confirmed</option><option>cancelled</option></select></div><p class="status" id="status">Enter the Render ADMIN_TOKEN to load enquiries.</p><div class="table-wrap"><table><thead><tr><th>Received</th><th>Guest</th><th>Stay</th><th>Message</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div></main>
+  <script>
+    const token=document.getElementById('token'),load=document.getElementById('load'),filter=document.getElementById('filter'),rows=document.getElementById('rows'),status=document.getElementById('status');let records=[];
+    const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
+    function render(){const list=filter.value==='all'?records:records.filter(x=>(x.status||'new')===filter.value);rows.innerHTML=list.length?list.map(x=>`<tr><td>${esc(new Date(x.receivedAt).toLocaleString())}</td><td><strong>${esc(x.name)}</strong><br><small>${esc(x.email)}</small></td><td>${esc(x.arrival||'—')}<br>${esc(x.guests||'—')} guests</td><td>${esc(x.message||'—')}</td><td><select data-id="${esc(x.id)}" class="row-status"><option ${x.status==='new'||!x.status?'selected':''}>new</option><option ${x.status==='contacted'?'selected':''}>contacted</option><option ${x.status==='confirmed'?'selected':''}>confirmed</option><option ${x.status==='cancelled'?'selected':''}>cancelled</option></select></td></tr>`).join(''):'<tr><td colspan="5" class="empty">No enquiries found.</td></tr>';document.querySelectorAll('.row-status').forEach(s=>s.onchange=async()=>{await fetch('/api/admin/enquiries/'+s.dataset.id,{method:'PATCH',headers:{'Content-Type':'application/json','X-Admin-Token':token.value},body:JSON.stringify({status:s.value})});records.find(x=>x.id===s.dataset.id).status=s.value;});}
+    load.onclick=async()=>{status.textContent='Loading…';try{const r=await fetch('/api/admin/enquiries',{headers:{'X-Admin-Token':token.value}});const d=await r.json();if(!r.ok)throw Error(d.error);records=d.enquiries||[];status.textContent=`${records.length} enquiry record${records.length===1?'':'s'}`;render()}catch(e){status.textContent=e.message}};filter.onchange=render;
+  </script>
+</body>
+</html>

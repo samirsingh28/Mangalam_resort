@@ -2,9 +2,11 @@
 import json, mimetypes, os, uuid
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data", "enquiries.json")
+ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "").strip()
 os.makedirs(os.path.dirname(DATA), exist_ok=True)
 if not os.path.exists(DATA):
     open(DATA, "w", encoding="utf-8").write("[]")
@@ -21,19 +23,38 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(encoded)
 
+    def read_json(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        if length > 100_000:
+            raise ValueError("Request too large")
+        return json.loads(self.rfile.read(length) or b"{}")
+
+    def admin_authorized(self):
+        return bool(ADMIN_TOKEN) and self.headers.get("X-Admin-Token", "") == ADMIN_TOKEN
+
+    def load_enquiries(self):
+        with open(DATA, encoding="utf-8") as file:
+            return json.load(file)
+
+    def save_enquiries(self, enquiries):
+        with open(DATA, "w", encoding="utf-8") as file:
+            json.dump(enquiries, file, indent=2)
+
     def do_GET(self):
-        if self.path == "/api/health":
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/health":
             return self.send_json(200, {"ok": True, "service": "mangalam-resort"})
+        if parsed.path == "/api/admin/enquiries":
+            if not self.admin_authorized():
+                return self.send_json(401, {"error": "Admin authentication required."})
+            return self.send_json(200, {"enquiries": self.load_enquiries()})
         return super().do_GET()
 
     def do_POST(self):
-        if self.path != "/api/enquiries":
+        if urlparse(self.path).path != "/api/enquiries":
             return self.send_json(404, {"error": "Not found"})
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-            if length > 100_000:
-                return self.send_json(413, {"error": "Request too large"})
-            body = json.loads(self.rfile.read(length) or b"{}")
+            body = self.read_json()
             if not body.get("name") or not body.get("email"):
                 return self.send_json(400, {"error": "Name and email are required."})
             guests = body.get("guests", "")
@@ -44,12 +65,33 @@ class Handler(SimpleHTTPRequestHandler):
                 except (TypeError, ValueError):
                     return self.send_json(400, {"error": "Our resort has a maximum guest occupancy of 2,500 guests. Please enter a number within this limit."})
             enquiry = {"id": str(uuid.uuid4()), "receivedAt": datetime.now(timezone.utc).isoformat(), "name": str(body["name"])[:120], "email": str(body["email"])[:180], "arrival": str(body.get("arrival", ""))[:20], "guests": str(body.get("guests", ""))[:3], "message": str(body.get("message", ""))[:2000]}
-            with open(DATA, encoding="utf-8") as file:
-                enquiries = json.load(file)
+            enquiries = self.load_enquiries()
             enquiries.append(enquiry)
-            with open(DATA, "w", encoding="utf-8") as file:
-                json.dump(enquiries, file, indent=2)
+            self.save_enquiries(enquiries)
             return self.send_json(201, {"ok": True, "id": enquiry["id"]})
+        except (ValueError, json.JSONDecodeError):
+            return self.send_json(400, {"error": "Invalid request."})
+
+    def do_PATCH(self):
+        parsed = urlparse(self.path)
+        if not parsed.path.startswith("/api/admin/enquiries/"):
+            return self.send_json(404, {"error": "Not found"})
+        if not self.admin_authorized():
+            return self.send_json(401, {"error": "Admin authentication required."})
+        try:
+            enquiry_id = parsed.path.rsplit("/", 1)[-1]
+            body = self.read_json()
+            allowed = {"new", "contacted", "confirmed", "cancelled"}
+            status = str(body.get("status", "new"))
+            if status not in allowed:
+                return self.send_json(400, {"error": "Invalid enquiry status."})
+            enquiries = self.load_enquiries()
+            for enquiry in enquiries:
+                if enquiry.get("id") == enquiry_id:
+                    enquiry["status"] = status
+                    self.save_enquiries(enquiries)
+                    return self.send_json(200, {"ok": True, "enquiry": enquiry})
+            return self.send_json(404, {"error": "Enquiry not found."})
         except (ValueError, json.JSONDecodeError):
             return self.send_json(400, {"error": "Invalid request."})
 
