@@ -170,7 +170,7 @@ class Handler(SimpleHTTPRequestHandler):
                         return self.send_json(400, {"error": "Our resort has a maximum guest occupancy of 2,500 guests. Please enter a number within this limit."})
                 except (TypeError, ValueError):
                     return self.send_json(400, {"error": "Our resort has a maximum guest occupancy of 2,500 guests. Please enter a number within this limit."})
-            enquiry = {"id": str(uuid.uuid4()), "receivedAt": datetime.now(timezone.utc).isoformat(), "name": str(body["name"])[:120], "email": str(body["email"])[:180], "arrival": str(body.get("arrival", ""))[:20], "guests": str(body.get("guests", ""))[:3], "message": str(body.get("message", ""))[:2000]}
+            enquiry = {"id": str(uuid.uuid4()), "receivedAt": datetime.now(timezone.utc).isoformat(), "name": str(body["name"])[:120], "email": str(body["email"])[:180], "arrival": str(body.get("arrival", body.get("checkIn", "")))[:20], "checkIn": str(body.get("checkIn", ""))[:20], "checkOut": str(body.get("checkOut", ""))[:20], "category": str(body.get("category", ""))[:30], "guests": str(body.get("guests", ""))[:4], "message": str(body.get("message", ""))[:2000]}
             enquiries = self.load_enquiries()
             enquiries.append(enquiry)
             self.save_enquiries(enquiries)
