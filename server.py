@@ -143,7 +143,8 @@ class Handler(SimpleHTTPRequestHandler):
                 if check_out <= check_in:
                     return self.send_json(400, {"error": "Check-out must be after check-in."})
                 allowed_categories = {"whole_resort", "lawn", "hall", "swimming_pool", "room", "rooms", "individual_rooms"}
-                normalized_category = str(category).lower().replace(" ", "_")
+                aliases = {"banquet": "hall", "event": "hall", "restaurant": "hall", "pool": "swimming_pool"}
+                normalized_category = aliases.get(str(category).lower().replace(" ", "_"), str(category).lower().replace(" ", "_"))
                 if normalized_category not in allowed_categories:
                     return self.send_json(400, {"error": "Choose a valid booking category."})
                 if str(body.get("status", "tentative")) not in {"tentative", "confirmed", "checked-in", "completed", "cancelled"}:
@@ -153,7 +154,7 @@ class Handler(SimpleHTTPRequestHandler):
                     room_numbers = [room.strip() for room in room_numbers.split(",") if room.strip()]
                 if str(category).lower() in {"room", "rooms", "individual_rooms"} and not set(room_numbers).issubset(set(ROOMS)):
                     return self.send_json(400, {"error": "Select valid room numbers."})
-                booking = {"id": str(uuid.uuid4()), "createdAt": datetime.now(timezone.utc).isoformat(), "name": str(body["name"])[:120], "phone": str(body.get("phone", ""))[:30], "category": str(category)[:30], "checkIn": check_in.isoformat(), "checkOut": check_out.isoformat(), "roomNumbers": room_numbers, "guests": guests, "amount": str(body.get("amount", ""))[:20], "advance": str(body.get("advance", ""))[:20], "paymentStatus": str(body.get("paymentStatus", "unpaid"))[:20], "status": str(body.get("status", "tentative"))[:20], "notes": str(body.get("notes", ""))[:1000]}
+                booking = {"id": str(uuid.uuid4()), "createdAt": datetime.now(timezone.utc).isoformat(), "name": str(body["name"])[:120], "phone": str(body.get("phone", ""))[:30], "category": normalized_category, "checkIn": check_in.isoformat(), "checkOut": check_out.isoformat(), "roomNumbers": room_numbers, "guests": guests, "amount": str(body.get("amount", ""))[:20], "advance": str(body.get("advance", ""))[:20], "paymentStatus": str(body.get("paymentStatus", "unpaid"))[:20], "status": str(body.get("status", "tentative"))[:20], "notes": str(body.get("notes", ""))[:1000]}
                 with BOOKING_LOCK:
                     bookings = self.load_bookings()
                     if booking["status"] == "confirmed" and self.confirmed_conflicts(bookings, booking):
@@ -202,6 +203,8 @@ class Handler(SimpleHTTPRequestHandler):
                         for key in ("name", "phone", "category", "checkIn", "checkOut", "roomNumbers", "guests", "amount", "advance", "paymentStatus", "notes"):
                             if key in body:
                                 candidate[key] = body[key]
+                        if "category" in candidate:
+                            candidate["category"] = {"banquet":"hall","event":"hall","restaurant":"hall","pool":"swimming_pool"}.get(str(candidate["category"]).lower().replace(" ", "_"), str(candidate["category"]).lower().replace(" ", "_"))
                         if "checkIn" in body or "checkOut" in body:
                             candidate["checkIn"] = parse_date(candidate.get("checkIn", candidate.get("date"))).isoformat()
                             candidate["checkOut"] = parse_date(candidate.get("checkOut", candidate["checkIn"])).isoformat()
