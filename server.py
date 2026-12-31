@@ -1,6 +1,6 @@
 """Zero-dependency Mangalam Resort server: static site + enquiry API."""
-import json, mimetypes, os, uuid
-from datetime import datetime, timezone
+import json, mimetypes, os, uuid, threading
+from datetime import datetime, timezone, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -8,11 +8,36 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data", "enquiries.json")
 BOOKINGS = os.path.join(ROOT, "data", "bookings.json")
 ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "").strip()
+BOOKING_LOCK = threading.Lock()
+ROOMS = [str(number) for number in range(101, 111)]
+FACILITIES = ["whole_resort", "lawn", "hall", "swimming_pool"]
 os.makedirs(os.path.dirname(DATA), exist_ok=True)
 if not os.path.exists(DATA):
     open(DATA, "w", encoding="utf-8").write("[]")
 if not os.path.exists(BOOKINGS):
     open(BOOKINGS, "w", encoding="utf-8").write("[]")
+
+def parse_date(value):
+    return datetime.strptime(str(value), "%Y-%m-%d").date()
+
+def overlaps(start_a, end_a, start_b, end_b):
+    return start_a < end_b and start_b < end_a
+
+def booking_facilities(booking):
+    category = str(booking.get("category", booking.get("type", ""))).lower().replace(" ", "_")
+    if category in {"whole_resort", "whole", "resort"}:
+        return set(FACILITIES + [f"room_{room}" for room in ROOMS])
+    if category in {"rooms", "room", "individual_rooms"}:
+        rooms = booking.get("roomNumbers") or booking.get("rooms") or []
+        if isinstance(rooms, str):
+            rooms = [room.strip() for room in rooms.split(",") if room.strip()]
+        return {f"room_{room}" for room in rooms}
+    return {category}
+
+def booking_range(booking):
+    start = booking.get("checkIn", booking.get("date"))
+    end = booking.get("checkOut") or start
+    return parse_date(start), parse_date(end) if end != start else parse_date(start) + timedelta(days=1)
 
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -51,6 +76,21 @@ class Handler(SimpleHTTPRequestHandler):
         with open(BOOKINGS, "w", encoding="utf-8") as file:
             json.dump(bookings, file, indent=2)
 
+    def confirmed_conflicts(self, bookings, candidate, exclude_id=""):
+        candidate_start, candidate_end = booking_range(candidate)
+        candidate_facilities = booking_facilities(candidate)
+        conflicts = []
+        for booking in bookings:
+            if booking.get("id") == exclude_id or booking.get("status") != "confirmed":
+                continue
+            try:
+                start, end = booking_range(booking)
+            except (TypeError, ValueError):
+                continue
+            if overlaps(candidate_start, candidate_end, start, end) and candidate_facilities.intersection(booking_facilities(booking)):
+                conflicts.append(booking)
+        return conflicts
+
     def do_GET(self):
         parsed = urlparse(self.path)
         if parsed.path == "/api/health":
@@ -63,6 +103,25 @@ class Handler(SimpleHTTPRequestHandler):
             if not self.admin_authorized():
                 return self.send_json(401, {"error": "Admin authentication required."})
             return self.send_json(200, {"bookings": self.load_bookings()})
+        if parsed.path == "/api/availability":
+            query = __import__("urllib.parse", fromlist=["parse_qs"]).parse_qs(parsed.query)
+            check_in = query.get("checkIn", [""])[0]
+            check_out = query.get("checkOut", [""])[0] or check_in
+            try:
+                start, end = parse_date(check_in), parse_date(check_out)
+                if end <= start:
+                    return self.send_json(400, {"error": "Check-out must be after check-in."})
+                confirmed = [b for b in self.load_bookings() if b.get("status") == "confirmed"]
+                availability = {facility: True for facility in FACILITIES}
+                availability.update({f"room_{room}": True for room in ROOMS})
+                for booking in confirmed:
+                    b_start, b_end = booking_range(booking)
+                    if overlaps(start, end, b_start, b_end):
+                        for facility in booking_facilities(booking):
+                            availability[facility] = False
+                return self.send_json(200, {"checkIn": check_in, "checkOut": check_out, "availability": availability, "rooms": ROOMS})
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "Use valid check-in and check-out dates."})
         return super().do_GET()
 
     def do_POST(self):
@@ -72,15 +131,29 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(401, {"error": "Admin authentication required."})
             try:
                 body = self.read_json()
-                if not body.get("name") or not body.get("date") or not body.get("type"):
-                    return self.send_json(400, {"error": "Name, booking type and date are required."})
+                category = body.get("category") or body.get("type")
+                raw_check_in = body.get("checkIn") or body.get("date")
+                if not body.get("name") or not category or not raw_check_in:
+                    return self.send_json(400, {"error": "Name, booking category and check-in date are required."})
                 guests = int(body.get("guests", 1))
                 if guests < 1 or guests > 2500:
                     return self.send_json(400, {"error": "Guest count must be between 1 and 2,500."})
-                booking = {"id": str(uuid.uuid4()), "createdAt": datetime.now(timezone.utc).isoformat(), "name": str(body["name"])[:120], "phone": str(body.get("phone", ""))[:30], "type": str(body["type"])[:30], "date": str(body["date"])[:20], "guests": guests, "amount": str(body.get("amount", ""))[:20], "advance": str(body.get("advance", ""))[:20], "status": "tentative", "notes": str(body.get("notes", ""))[:1000]}
-                bookings = self.load_bookings()
-                bookings.append(booking)
-                self.save_bookings(bookings)
+                check_in = parse_date(raw_check_in)
+                check_out = parse_date(body.get("checkOut") or raw_check_in)
+                if check_out <= check_in:
+                    return self.send_json(400, {"error": "Check-out must be after check-in."})
+                room_numbers = body.get("roomNumbers", [])
+                if isinstance(room_numbers, str):
+                    room_numbers = [room.strip() for room in room_numbers.split(",") if room.strip()]
+                if str(category).lower() in {"room", "rooms", "individual_rooms"} and not set(room_numbers).issubset(set(ROOMS)):
+                    return self.send_json(400, {"error": "Select valid room numbers."})
+                booking = {"id": str(uuid.uuid4()), "createdAt": datetime.now(timezone.utc).isoformat(), "name": str(body["name"])[:120], "phone": str(body.get("phone", ""))[:30], "category": str(category)[:30], "checkIn": check_in.isoformat(), "checkOut": check_out.isoformat(), "roomNumbers": room_numbers, "guests": guests, "amount": str(body.get("amount", ""))[:20], "advance": str(body.get("advance", ""))[:20], "paymentStatus": str(body.get("paymentStatus", "unpaid"))[:20], "status": str(body.get("status", "tentative"))[:20], "notes": str(body.get("notes", ""))[:1000]}
+                with BOOKING_LOCK:
+                    bookings = self.load_bookings()
+                    if booking["status"] == "confirmed" and self.confirmed_conflicts(bookings, booking):
+                        return self.send_json(409, {"error": "This booking conflicts with an existing confirmed facility booking."})
+                    bookings.append(booking)
+                    self.save_bookings(bookings)
                 return self.send_json(201, {"ok": True, "booking": booking})
             except (ValueError, json.JSONDecodeError):
                 return self.send_json(400, {"error": "Invalid booking request."})
@@ -119,6 +192,8 @@ class Handler(SimpleHTTPRequestHandler):
                     if booking.get("id") == booking_id:
                         if body.get("status") not in allowed:
                             return self.send_json(400, {"error": "Invalid booking status."})
+                        if body["status"] == "confirmed" and self.confirmed_conflicts(bookings, booking, exclude_id=booking_id):
+                            return self.send_json(409, {"error": "Cannot confirm: dates conflict with another confirmed facility booking."})
                         booking["status"] = body["status"]
                         self.save_bookings(bookings)
                         return self.send_json(200, {"ok": True, "booking": booking})
