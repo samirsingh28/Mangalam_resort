@@ -142,6 +142,12 @@ class Handler(SimpleHTTPRequestHandler):
                 check_out = parse_date(body.get("checkOut") or raw_check_in)
                 if check_out <= check_in:
                     return self.send_json(400, {"error": "Check-out must be after check-in."})
+                allowed_categories = {"whole_resort", "lawn", "hall", "swimming_pool", "room", "rooms", "individual_rooms"}
+                normalized_category = str(category).lower().replace(" ", "_")
+                if normalized_category not in allowed_categories:
+                    return self.send_json(400, {"error": "Choose a valid booking category."})
+                if str(body.get("status", "tentative")) not in {"tentative", "confirmed", "checked-in", "completed", "cancelled"}:
+                    return self.send_json(400, {"error": "Invalid booking status."})
                 room_numbers = body.get("roomNumbers", [])
                 if isinstance(room_numbers, str):
                     room_numbers = [room.strip() for room in room_numbers.split(",") if room.strip()]
@@ -170,7 +176,7 @@ class Handler(SimpleHTTPRequestHandler):
                         return self.send_json(400, {"error": "Our resort has a maximum guest occupancy of 2,500 guests. Please enter a number within this limit."})
                 except (TypeError, ValueError):
                     return self.send_json(400, {"error": "Our resort has a maximum guest occupancy of 2,500 guests. Please enter a number within this limit."})
-            enquiry = {"id": str(uuid.uuid4()), "receivedAt": datetime.now(timezone.utc).isoformat(), "name": str(body["name"])[:120], "email": str(body["email"])[:180], "arrival": str(body.get("arrival", body.get("checkIn", "")))[:20], "checkIn": str(body.get("checkIn", ""))[:20], "checkOut": str(body.get("checkOut", ""))[:20], "category": str(body.get("category", ""))[:30], "guests": str(body.get("guests", ""))[:4], "message": str(body.get("message", ""))[:2000]}
+            enquiry = {"id": str(uuid.uuid4()), "receivedAt": datetime.now(timezone.utc).isoformat(), "name": str(body["name"])[:120], "email": str(body["email"])[:180], "phone": str(body.get("phone", ""))[:30], "arrival": str(body.get("arrival", body.get("checkIn", "")))[:20], "checkIn": str(body.get("checkIn", ""))[:20], "checkOut": str(body.get("checkOut", ""))[:20], "category": str(body.get("category", ""))[:30], "roomNumbers": str(body.get("roomNumbers", ""))[:30], "guests": str(body.get("guests", ""))[:4], "message": str(body.get("message", ""))[:2000]}
             enquiries = self.load_enquiries()
             enquiries.append(enquiry)
             self.save_enquiries(enquiries)
@@ -190,11 +196,24 @@ class Handler(SimpleHTTPRequestHandler):
                 bookings = self.load_bookings()
                 for booking in bookings:
                     if booking.get("id") == booking_id:
-                        if body.get("status") not in allowed:
+                        if "status" in body and body["status"] not in allowed:
                             return self.send_json(400, {"error": "Invalid booking status."})
-                        if body["status"] == "confirmed" and self.confirmed_conflicts(bookings, booking, exclude_id=booking_id):
+                        candidate = dict(booking)
+                        for key in ("name", "phone", "category", "checkIn", "checkOut", "roomNumbers", "guests", "amount", "advance", "paymentStatus", "notes"):
+                            if key in body:
+                                candidate[key] = body[key]
+                        if "checkIn" in body or "checkOut" in body:
+                            candidate["checkIn"] = parse_date(candidate.get("checkIn", candidate.get("date"))).isoformat()
+                            candidate["checkOut"] = parse_date(candidate.get("checkOut", candidate["checkIn"])).isoformat()
+                            if candidate["checkOut"] <= candidate["checkIn"]:
+                                return self.send_json(400, {"error": "Check-out must be after check-in."})
+                        if "guests" in candidate and not 1 <= int(candidate["guests"]) <= 2500:
+                            return self.send_json(400, {"error": "Guest count must be between 1 and 2,500."})
+                        candidate_status = body.get("status", booking.get("status", "tentative"))
+                        candidate["status"] = candidate_status
+                        if candidate_status == "confirmed" and self.confirmed_conflicts(bookings, candidate, exclude_id=booking_id):
                             return self.send_json(409, {"error": "Cannot confirm: dates conflict with another confirmed facility booking."})
-                        booking["status"] = body["status"]
+                        booking.update(candidate)
                         self.save_bookings(bookings)
                         return self.send_json(200, {"ok": True, "booking": booking})
                 return self.send_json(404, {"error": "Booking not found."})
