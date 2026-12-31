@@ -2,7 +2,7 @@
 import json, mimetypes, os, uuid, threading
 from datetime import datetime, timezone, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import urlparse, parse_qs
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data", "enquiries.json")
@@ -104,22 +104,37 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(401, {"error": "Admin authentication required."})
             return self.send_json(200, {"bookings": self.load_bookings()})
         if parsed.path == "/api/availability":
-            query = __import__("urllib.parse", fromlist=["parse_qs"]).parse_qs(parsed.query)
+            query = parse_qs(parsed.query)
+            month = query.get("month", [""])[0]
             check_in = query.get("checkIn", [""])[0]
             check_out = query.get("checkOut", [""])[0] or check_in
             try:
-                start, end = parse_date(check_in), parse_date(check_out)
+                if month:
+                    start = parse_date(f"{month}-01")
+                    end = (start.replace(day=28) + timedelta(days=4)).replace(day=1)
+                    check_in, check_out = start.isoformat(), end.isoformat()
+                else:
+                    start, end = parse_date(check_in), parse_date(check_out)
                 if end <= start:
                     return self.send_json(400, {"error": "Check-out must be after check-in."})
                 confirmed = [b for b in self.load_bookings() if b.get("status") == "confirmed"]
-                availability = {facility: True for facility in FACILITIES}
-                availability.update({f"room_{room}": True for room in ROOMS})
-                for booking in confirmed:
-                    b_start, b_end = booking_range(booking)
-                    if overlaps(start, end, b_start, b_end):
-                        for facility in booking_facilities(booking):
-                            availability[facility] = False
-                return self.send_json(200, {"checkIn": check_in, "checkOut": check_out, "availability": availability, "rooms": ROOMS})
+                def availability_for(day_start, day_end):
+                    result = {facility: True for facility in FACILITIES}
+                    result.update({f"room_{room}": True for room in ROOMS})
+                    for booking in confirmed:
+                        b_start, b_end = booking_range(booking)
+                        if overlaps(day_start, day_end, b_start, b_end):
+                            for facility in booking_facilities(booking):
+                                result[facility] = False
+                    return result
+                availability = availability_for(start, end)
+                days = {}
+                cursor = start
+                while cursor < end:
+                    day_end = cursor + timedelta(days=1)
+                    days[cursor.isoformat()] = availability_for(cursor, day_end)
+                    cursor = day_end
+                return self.send_json(200, {"checkIn": check_in, "checkOut": check_out, "availability": availability, "days": days, "rooms": ROOMS})
             except (TypeError, ValueError):
                 return self.send_json(400, {"error": "Use valid check-in and check-out dates."})
         return super().do_GET()
