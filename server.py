@@ -152,8 +152,10 @@ class Handler(SimpleHTTPRequestHandler):
                 room_numbers = body.get("roomNumbers", [])
                 if isinstance(room_numbers, str):
                     room_numbers = [room.strip() for room in room_numbers.split(",") if room.strip()]
-                if str(category).lower() in {"room", "rooms", "individual_rooms"} and not set(room_numbers).issubset(set(ROOMS)):
+                if normalized_category in {"room", "rooms", "individual_rooms"} and not set(room_numbers).issubset(set(ROOMS)):
                     return self.send_json(400, {"error": "Select valid room numbers."})
+                if normalized_category in {"room", "rooms", "individual_rooms"} and not room_numbers:
+                    return self.send_json(400, {"error": "Select at least one room."})
                 booking = {"id": str(uuid.uuid4()), "createdAt": datetime.now(timezone.utc).isoformat(), "name": str(body["name"])[:120], "phone": str(body.get("phone", ""))[:30], "category": normalized_category, "checkIn": check_in.isoformat(), "checkOut": check_out.isoformat(), "roomNumbers": room_numbers, "guests": guests, "amount": str(body.get("amount", ""))[:20], "advance": str(body.get("advance", ""))[:20], "paymentStatus": str(body.get("paymentStatus", "unpaid"))[:20], "status": str(body.get("status", "tentative"))[:20], "notes": str(body.get("notes", ""))[:1000]}
                 with BOOKING_LOCK:
                     bookings = self.load_bookings()
@@ -205,6 +207,14 @@ class Handler(SimpleHTTPRequestHandler):
                                 candidate[key] = body[key]
                         if "category" in candidate:
                             candidate["category"] = {"banquet":"hall","event":"hall","restaurant":"hall","pool":"swimming_pool"}.get(str(candidate["category"]).lower().replace(" ", "_"), str(candidate["category"]).lower().replace(" ", "_"))
+                        if candidate.get("category") not in {"whole_resort", "lawn", "hall", "swimming_pool", "room", "rooms", "individual_rooms"}:
+                            return self.send_json(400, {"error": "Choose a valid booking category."})
+                        candidate_rooms = candidate.get("roomNumbers", [])
+                        if isinstance(candidate_rooms, str):
+                            candidate_rooms = [room.strip() for room in candidate_rooms.split(",") if room.strip()]
+                            candidate["roomNumbers"] = candidate_rooms
+                        if candidate.get("category") in {"room", "rooms", "individual_rooms"} and (not candidate_rooms or not set(candidate_rooms).issubset(set(ROOMS))):
+                            return self.send_json(400, {"error": "Select valid room numbers."})
                         if "checkIn" in body or "checkOut" in body:
                             candidate["checkIn"] = parse_date(candidate.get("checkIn", candidate.get("date"))).isoformat()
                             candidate["checkOut"] = parse_date(candidate.get("checkOut", candidate["checkIn"])).isoformat()
